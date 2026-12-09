@@ -1,0 +1,59 @@
+# Checks the Developer Certificate of Origin on a pull request.
+# Every commit must carry a "Signed-off-by:" line whose email matches the commit author.
+name: DCO
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  signed-off:
+    name: Signed-off-by
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check every commit is signed off
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+
+          # Dependabot signs off as its bot identity, which never matches the commit author email.
+          # The pull request author cannot be forged, unlike a commit's author field.
+          if [ "$PR_AUTHOR" = "dependabot[bot]" ]; then
+            echo "Pull request opened by Dependabot: exempt."
+            exit 0
+          fi
+
+          # Fetch commit objects only (no files) for the base and the pull request head.
+          workdir=$(mktemp -d)
+          cd "$workdir"
+          git init --quiet
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" fetch --quiet --filter=tree:0 \
+            "https://github.com/$REPO" "$BASE_SHA" "refs/pull/$PR/head:refs/dco/head"
+
+          total=0
+          unsigned=0
+          while read -r sha; do
+            total=$((total + 1))
+            email=$(git show -s --format=%ae "$sha" | tr '[:upper:]' '[:lower:]')
+            if [ -z "$email" ] || ! git show -s --format='%(trailers:key=Signed-off-by,valueonly)' "$sha" \
+                | tr '[:upper:]' '[:lower:]' | grep -qF "<$email>"; then
+              unsigned=$((unsigned + 1))
+              git show -s --format='%h  %s' "$sha"
+            fi
+          done < <(git rev-list --no-merges "$BASE_SHA..refs/dco/head")
+
+          if [ "$unsigned" -gt 0 ]; then
+            echo "::error::$unsigned of $total commits have no Signed-off-by line matching their author (listed above)."
+            echo "Sign off with: git commit -s   (or, for existing commits: git rebase --signoff <base>)"
+            exit 1
+          fi
+          echo "All $total commits are signed off."

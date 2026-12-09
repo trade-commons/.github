@@ -1,0 +1,11 @@
+# Keeps the actions the workflows call current. Dependabot opens a pull request when
+# an action has a newer release than the version tag in use.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']

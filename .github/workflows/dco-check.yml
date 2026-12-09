@@ -1,0 +1,15 @@
+# Runs the DCO check on this repository's own pull requests.
+name: DCO
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  dco:
+    name: DCO
+    permissions:
+      contents: read
+    uses: ./.github/workflows/dco.yml
